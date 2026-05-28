@@ -1,0 +1,12 @@
+# Medical Crawler — Global Configuration
+
+output_root: "outputs"
+max_total_urls: null
+checkpoint_interval_seconds: 30
+checkpoint_interval_urls: 50
+log_level: "INFO"
+headless: true
+browser_type: "chromium"
+default_rate_limit: 1.0
+default_max_concurrency: 4
+default_request_timeout_ms: 30000

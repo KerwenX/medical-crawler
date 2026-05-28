@@ -1,0 +1,158 @@
+# Medical Crawler — Site Configurations
+# Each site section can be enabled/disabled and configured independently.
+
+sites:
+  haodf:
+    base_url: "https://www.haodf.com"
+    seed_urls:
+      - "https://www.haodf.com/citiao/list.html"
+      - "https://www.haodf.com/bingcheng/list.html"
+    allowed_domains:
+      - "haodf.com"
+      - "www.haodf.com"
+    allow_patterns:
+      - "/citiao/jibing-"
+      - "/citiao/yaopin-"
+      - "/citiao/yimiao-"
+      - "/citiao/jiancha-"
+      - "/citiao/zhiliao-"
+      - "/citiao/list-"
+      - "/bingcheng/"
+      - "/doctor/"
+    deny_patterns:
+      - "/login"
+      - "/register"
+      - "/user"
+      - "/account"
+      - "/share"
+      - "/comment"
+      - "/pay"
+      - "/order"
+    rate_limit: 0.5
+    max_concurrency: 2
+    bfs:
+      enabled: true
+      max_depth: 2
+      max_urls_per_seed: 500
+    request_timeout_ms: 30000
+    playwright: true
+    entity_types:
+      - disease
+      - drug
+      - doctor
+      - public_qa_knowledge
+    page_type_patterns:
+      DISEASE_DETAIL:
+        - "/citiao/jibing-"
+      DRUG_DETAIL:
+        - "/citiao/yaopin-"
+      DOCTOR_DETAIL:
+        - "/doctor/"
+      PUBLIC_QA_DETAIL:
+        - "/bingcheng/"
+      INDEX:
+        - "/citiao/list"
+      LIST:
+        - "/citiao/list-jibing-"
+        - "/citiao/list-yaopin-"
+
+  chunyu:
+    base_url: "https://chunyuyisheng.com"
+    seed_urls:
+      - "https://chunyuyisheng.com/pc/disease/hot/"
+    allowed_domains:
+      - "chunyuyisheng.com"
+    allow_patterns:
+      - "/pc/disease/"
+      - "/pc/qalist/"
+    deny_patterns:
+      - "/login"
+      - "/register"
+      - "/user"
+      - "/share"
+    rate_limit: 1.0
+    max_concurrency: 3
+    bfs:
+      enabled: true
+      max_depth: 2
+      max_urls_per_seed: 500
+    request_timeout_ms: 20000
+    playwright: true
+    entity_types:
+      - disease
+      - public_qa_knowledge
+    page_type_patterns:
+      DISEASE_DETAIL:
+        - "/pc/disease/\\d+/"
+      PUBLIC_QA_DETAIL:
+        - "/pc/qalist/"
+      LIST:
+        - "/pc/disease/hot/"
+
+  weiyi:
+    base_url: "https://wedic.guahao.com"
+    seed_urls:
+      - "https://wedic.guahao.com/"
+    allowed_domains:
+      - "guahao.com"
+      - "wedic.guahao.com"
+    allow_patterns:
+      - "/word/"
+      - "/nav/"
+    deny_patterns:
+      - "/login"
+      - "/register"
+      - "/user"
+      - "/share"
+    rate_limit: 1.0
+    max_concurrency: 3
+    bfs:
+      enabled: true
+      max_depth: 2
+      max_urls_per_seed: 500
+    request_timeout_ms: 20000
+    playwright: true
+    entity_types:
+      - disease
+      - drug
+      - doctor
+    page_type_patterns:
+      DISEASE_DETAIL:
+        - "/word/\\d+"
+      INDEX:
+        - "/$"
+
+  jiankang160:
+    base_url: "https://disease.91160.com"
+    seed_urls:
+      - "https://disease.91160.com/index.html"
+    allowed_domains:
+      - "91160.com"
+      - "disease.91160.com"
+    allow_patterns:
+      - "/list.html"
+      - "/index.html"
+    deny_patterns:
+      - "/login"
+      - "/register"
+      - "/user"
+      - "/share"
+      - "/pay"
+    rate_limit: 1.0
+    max_concurrency: 3
+    bfs:
+      enabled: true
+      max_depth: 2
+      max_urls_per_seed: 500
+    request_timeout_ms: 20000
+    playwright: true
+    entity_types:
+      - disease
+      - symptom
+      - drug
+      - check
+    page_type_patterns:
+      DISEASE_DETAIL:
+        - "/list.html\\?id="
+      INDEX:
+        - "/index.html"
