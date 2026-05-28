@@ -1,150 +1,130 @@
 # Medical Crawler Framework
 
-<h4 align="center">通用 Crawl Framework + 站点插件 &mdash; 中文医疗数据爬虫</h4>
-
 <p align="center">
-  <img src="https://img.shields.io/badge/python-3.10+-blue" alt="Python 3.10+">
-  <img src="https://img.shields.io/badge/tests-220%20passed-green" alt="220 tests passed">
-  <img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="MIT License">
-  <img src="https://img.shields.io/badge/sites-4-orange" alt="4 target sites">
+  <strong>通用 Crawl Framework + 站点插件</strong><br>
+  <em>High-performance Chinese medical data crawler with plugin-based site architecture</em>
 </p>
 
 <p align="center">
-A modular, async-first crawler framework that extracts structured medical entities from Chinese healthcare websites. Built around a &quot;<strong>universal pipeline + site plugins</strong>&quot; architecture with Playwright, checkpoint/resume, rate limiting, circuit breaking, and multi-format output.
+  <img src="https://img.shields.io/badge/python-3.10+-blue.svg" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/tests-220%20passed-green.svg" alt="220 tests passed">
+  <img src="https://img.shields.io/badge/license-MIT-yellow.svg" alt="MIT License">
+  <img src="https://img.shields.io/badge/sites-4-orange.svg" alt="4 target sites">
 </p>
 
 ---
 
-## Features
+Extracts structured medical entities from 4 major Chinese healthcare websites using Playwright-based browser automation with plugin-style site adapters. Outputs JSONL, CSV, and relation triples with full provenance tracking.
 
-- **Plug-and-Play Sites** &mdash; Add a new target site by implementing a spider + parsers; the framework handles the rest.
-- **Async Concurrency** &mdash; Semaphore-controlled parallel fetching per site, managed by an async main loop.
-- **8-Signal Page Type Detection** &mdash; URL pattern, title, h1/h2, breadcrumb, JSON-LD, meta, DOM structure, and site-specific rules.
-- **Resilience** &mdash; Token bucket rate limiter, exponential backoff retry, circuit breaker, and interval-based checkpointing.
-- **Multi-Entity Extraction** &mdash; Disease, Symptom, Drug, Check, Treatment, Doctor, Public QA, and Relations.
-- **Streaming Writes** &mdash; Append-mode JSONL output; entities are written immediately after parsing, no buffering.
-- **Entity Dedup** &mdash; Per-site dedup by `standard_name + aliases` (or `name + hospital` for doctors).
-- **Checkpoint / Resume** &mdash; Queue snapshot + run state saved periodically; resume from where you left off.
+## Entity Model
 
----
+The crawler extracts 7 core entity types plus inter-entity relations:
+
+| Entity | `standard_name` source | Dedup Strategy |
+|---|---|---|
+| **Disease**（疾病） | Disease detail page `<h1>` | `standard_name + aliases` |
+| **Symptom**（症状） | Symptom detail page `<h1>` | `standard_name + aliases` |
+| **Drug**（药品） | Drug detail page `<h1>` | `standard_name + aliases` |
+| **Check**（检查） | Disease page embedded check sections | `standard_name + aliases` |
+| **Treatment**（治疗） | Disease page embedded treatment sections | `standard_name + aliases` |
+| **Doctor**（医生） | Doctor profile page name | `name + hospital` |
+| **Public QA**（公开问诊） | Q&A page title | URL dedup only |
+| **Relation**（关系） | `(subject, predicate, object)` triples | Independent output entity |
+
+## Design Principles
+
+- **Authenticity**（真实） — source data preserved verbatim; no terminology normalization, synonym merging, or rewriting
+- **Completeness**（有效） — no privacy redaction applied; all source fields retained unmodified
+- **Authority**（权威） — every record traceable to its exact source URL; no inferred or fabricated data
+- **Collection Only**（只收集不修改） — the crawler collects data, never makes semantic judgments or modifications to medical content
 
 ## Architecture
 
 ```
-                           +------------------+
-                           |  configs/*.yaml   |
-                           +--------+---------+
-                                    |
-                                    v
-+----------+    +----------+    +----------+    +----------+    +----------+
-| URL      |    | Fetcher  |    | Page     |    |  Site    |    |  Output  |
-| Queue    +--->| (async)  +--->| Type     +--->| Parser   +--->| JSONL/CSV|
-| + Dedup  |    | + Retry  |    | Detector |    | Dispatch |    | + Report |
-+----------+    | + RL     |    +----------+    +----------+    +----------+
-                | + CB     |
-                +----------+
-                       |
-                       v
-                +----------+
-                | Discover |
-                | Links    |
-                +----------+
-                       |
-           +-----------+-----------+
-           |                       |
-           v                       v
-   +----------+            +----------+
-   | URL Dedup|            | Priority |
-   | Check    |            | Enqueue  |
-   +----------+            +----------+
+  ┌──────────────┐     ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
+  │  URL Queue   │────▶│   Fetcher    │────▶│ Page Type    │────▶│   Parser     │
+  │  + Priority  │     │  Playwright  │     │  Detector    │     │  Dispatch    │
+  │  + Dedup     │     │  + Httpx     │     │  (8 signals) │     │  (per-site)  │
+  └──────────────┘     └──────────────┘     └──────────────┘     └──────┬───────┘
+                                                                        │
+       ┌────────────────────────────────────────────────────────────────┘
+       ▼
+  ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
+  │  Entity      │────▶│  JSONL/CSV   │────▶│  Discover    │───▶ back to URL Queue
+  │  Dedup       │     │  Writer      │     │  New Links   │
+  └──────────────┘     └──────────────┘     └──────────────┘
 ```
 
-## Quick Start
+### Core Infrastructure
 
-```bash
-# 1. Install dependencies
-pip install -r requirements.txt
-playwright install chromium
-
-# 2. Crawl a single site (dry-run first)
-python scripts/run_site.py --site haodf --max-urls 20 --dry-run
-
-# 3. Full crawl
-python scripts/run_site.py --site haodf --max-urls 500
-
-# 4. Crawl all sites
-python scripts/run_all.py
-
-# 5. Resume from checkpoint
-python scripts/run_site.py --site haodf --resume
-
-# 6. Export stats
-python scripts/export_stats.py --output-dir outputs/{run_id}
-```
-
-## CLI Reference
-
-| Command | Description |
+| Module | Purpose |
 |---|---|
-| `python scripts/run_site.py --site <name>` | Crawl a single site |
-| `python scripts/run_site.py --site <name> --max-urls 500` | Crawl with URL limit |
-| `python scripts/run_site.py --site <name> --dry-run` | Parse only, no file writes |
-| `python scripts/run_site.py --site <name> --resume` | Resume from last checkpoint |
-| `python scripts/run_site.py --site <name> --headed` | Show browser window |
-| `python scripts/run_all.py` | Crawl all configured sites |
-| `python scripts/retry_failed.py` | Re-crawl failed URLs |
-| `python scripts/export_stats.py` | Export aggregate statistics |
-
-Or via installed console scripts:
-
-```bash
-medical-crawl --site haodf --max-urls 500
-medical-crawl-all
-medical-crawl-retry
-medical-crawl-stats
-```
+| **`core/engine.py`** | `RunOrchestrator` — central pipeline coordinator with checkpoint/resume |
+| **`core/queue/`** | Priority URL queue, canonical URL dedup, JSON-based checkpoint manager |
+| **`core/fetcher/`** | Playwright browser fetcher (primary), httpx fallback, token-bucket rate limiter, exponential-backoff retry, circuit breaker |
+| **`core/parser/`** | `BaseParser` ABC, `PageTypeDetector` (8 heuristics), parser dispatch |
+| **`core/extractor/`** | HTML text cleaner, meta/JSON-LD extractors, entity normalizer |
+| **`core/dedup/`** | Within-site entity dedup by name + aliases (doctor: name + hospital) |
+| **`core/output/`** | Append-mode JSONL writer, CSV writer, HTML report generator |
+| **`core/logging_/`** | loguru integration, thread-safe metrics collector |
 
 ## Target Sites
 
-| Site | Domain | Entity Types | Parsers |
-|---|---|---|---|
-| 好大夫在线 | `haodf.com` | disease, drug, doctor, public_qa_knowledge | 4 |
-| 春雨医生 | `chunyuyisheng.com` | disease, public_qa_knowledge | 2 |
-| 微医 | `wedic.guahao.com` | disease, drug, doctor | 3 |
-| 健康160 | `disease.91160.com` | disease, symptom, drug, check | 4 |
-
-## Entity Schema
-
-7 core entity types, each defined as a Pydantic v2 model with full provenance tracking.
-
-| Entity | ID Prefix | Key Fields |
+| Site | Domain | Entities |
 |---|---|---|
-| **Disease** | `dis_` | standard_name, aliases, summary, causes[], symptoms[], checks[], treatments[], medications[], departments[], prevention[], complications[], related_diseases[], risk_groups[] |
-| **Symptom** | `sym_` | standard_name, description, possible_diseases[], departments[], related_symptoms[], checks[] |
-| **Drug** | `drg_` | standard_name, generic_name, brand_names[], indications[], dosage, contraindications[], adverse_reactions[], precautions[], interactions[] |
-| **Check** | `chk_` | standard_name, purpose, applicable_diseases[], applicable_symptoms[], preparation, procedure, result_interpretation |
-| **Treatment** | `trt_` | standard_name, description, applicable_diseases[], method, precautions[] |
-| **Doctor** | `doc_` | name, hospital, department, title, specialties[], public_profile |
-| **Public QA** | `qa_` | question_title, desensitized_question, related_diseases[], medical_advice[], medication_advice[], risk_warnings[] |
+| **好大夫** | `haodf.com` | Disease, Drug, Doctor, Public QA |
+| **春雨医生** | `chunyuyisheng.com` | Disease, Public QA |
+| **微医** | `wedic.guahao.com` | Disease, Drug, Doctor |
+| **健康160** | `disease.91160.com` | Disease, Symptom, Drug, Check |
 
-**Relation** is an independent entity type &mdash; `(subject, predicate, object)` triples with 20 defined predicates (`disease_has_symptom`, `disease_has_check`, `disease_belongs_to_department`, etc.) written to `relation.jsonl`.
+## Quick Start
 
-Every entity carries `source_site` + `source_url` + `field_provenance` for full traceability.
+### Prerequisites
 
-## Design Principles
+- Python 3.10+
+- Chromium-compatible browser
 
-> Defined by [CONTEXT.md](CONTEXT.md).
+### Installation
 
-1. **Authentic** &mdash; Raw page data preserved as-is. No terminology normalization, synonym merging, or content rewriting.
-2. **Effective** &mdash; No privacy redaction. No data loss from source pages.
-3. **Authoritative** &mdash; Every record traceable to exact source URL. No inference or gap-filling.
-4. **Collect-Only** &mdash; The crawler is a data collection tool. It makes no semantic modifications to medical content.
+```bash
+git clone https://github.com/KerwenX/medical-crawler.git
+cd medical-crawler
 
-## Output Structure
+pip install -r requirements.txt
+playwright install chromium
+```
+
+### Usage
+
+```bash
+# Single-site crawl (50 pages)
+python scripts/run_site.py --site haodf --max-urls 50
+
+# Dry run — parse but don't save output
+python scripts/run_site.py --site haodf --max-urls 20 --dry-run
+
+# Full crawl (500 pages)
+python scripts/run_site.py --site haodf --max-urls 500
+
+# Resume interrupted run
+python scripts/run_site.py --site haodf --resume
+
+# Crawl all sites sequentially
+python scripts/run_all.py
+
+# Re-crawl previously failed URLs
+python scripts/retry_failed.py --site haodf
+
+# Export aggregate statistics
+python scripts/export_stats.py --output-dir outputs
+```
+
+### Output Structure
 
 ```
 outputs/{run_id}/
-├── jsonl/                      # Primary output
+│
+├── jsonl/                   # Primary output — one file per entity type
 │   ├── disease.jsonl
 │   ├── symptom.jsonl
 │   ├── drug.jsonl
@@ -152,80 +132,63 @@ outputs/{run_id}/
 │   ├── treatment.jsonl
 │   ├── doctor.jsonl
 │   ├── public_qa_knowledge.jsonl
-│   └── relation.jsonl          # Entity relationship triples
-├── csv/                        # Review samples (max 1000 rows each)
+│   └── relation.jsonl       # Inter-entity relation triples
+│
+├── csv/                     # Auxiliary review output (max 1000 rows)
 │   ├── disease.csv
 │   └── ...
-├── logs/
-│   ├── run.log
-│   └── errors.log
-├── reports/
-│   ├── crawling_report.json
-│   ├── parse_report.json
-│   └── coverage_report.json
-├── state/
-│   ├── queue_snapshot.jsonl    # For checkpoint/resume
-│   └── run_state.json
-└── failed_urls.jsonl
+│
+├── reports/                 # Crawl reports
+│   └── report_{timestamp}.html
+│
+└── checkpoints/             # Resumable checkpoint state
+    └── checkpoint.json
+```
+
+### CLI Options
+
+```
+python scripts/run_site.py --help
+
+  --site NAME          Target site (haodf|chunyu|weiyi|jiankang160)
+  --max-urls N         Maximum URLs to process (default: from config)
+  --dry-run            Parse but don't write output
+  --resume             Resume from last checkpoint
+  --checkpoint FILE    Path to checkpoint file
 ```
 
 ## Configuration
 
-### Per-Site ([configs/sites.yaml](configs/sites.yaml))
+Two YAML files control the crawler:
+
+- **`configs/sites.yaml`** — per-site settings: base URL, seed URLs, allowed domains, rate limits, concurrency, entity types, Playwright toggle
+- **`configs/crawl.yaml`** — global defaults: output directory, checkpoint interval, headless mode, max retries
+
+Example site config:
 
 ```yaml
-- name: haodf
-  base_url: "https://www.haodf.com"
+haodf:
+  name: haodf
+  base_url: https://www.haodf.com
   seed_urls:
-    - "https://www.haodf.com/citiao/jibing-list.htm"
-  allowed_domains: ["haodf.com"]
-  rate_limit: 0.5          # seconds between requests
-  max_concurrency: 2       # parallel fetches
-  bfs:
-    max_depth: 2
-    max_urls_per_seed: 2000
+    - https://www.haodf.com/jibing/list.htm
+  allowed_domains:
+    - haodf.com
+  rate_limit: 2.0
+  max_concurrency: 3
+  playwright: true
   entity_types:
     - disease
     - drug
     - doctor
     - public_qa_knowledge
-  playwright: true
 ```
-
-### Global ([configs/crawl.yaml](configs/crawl.yaml))
-
-```yaml
-output_root: "outputs"
-checkpoint_interval_seconds: 30
-checkpoint_interval_urls: 50
-browser_type: "chromium"
-headless: true
-default_rate_limit: 1.0            # seconds
-default_max_concurrency: 4
-default_request_timeout_ms: 30000
-```
-
-## RunStatStatus Summary
-
-During a crawl, status is logged at configurable intervals:
-
-```
-[haodf] discovered=1294 fetched=487 parsed=421 failed=3 skipped=63 rate=2.3/s elapsed=212s
-```
-
-## Adding a New Site
-
-1. Create `sites/<name>/spider.py` with a `BaseSpider` subclass implementing `discover_seeds()`, `discover_links()`, `get_parsers()`.
-2. Create per-entity parsers in `sites/<name>/parsers/`, each extending `BaseParser`.
-3. Add a site entry to `configs/sites.yaml` with seeds, domains, rate limits, and entity types.
-4. Register the spider in `scripts/run_site.py`'s `SITE_SPIDERS` dict.
-5. Run: `python scripts/run_site.py --site <name> --dry-run`.
 
 ## Testing
 
 ```bash
 # All tests
-pytest tests/ -v
+pytest tests/ -v                  # 220 tests
 
 # Core modules only
 pytest tests/core/ -v
@@ -233,7 +196,7 @@ pytest tests/core/ -v
 # Site parser tests (with HTML fixtures)
 pytest tests/sites/ -v
 
-# Specific test file
+# Specific module
 pytest tests/core/test_engine.py -v
 ```
 
@@ -241,30 +204,30 @@ pytest tests/core/test_engine.py -v
 
 ```
 medical_crawler/
-├── schemas/                  Pydantic v2 entity models (7 types + relations)
+├── schemas/              # Pydantic v2 models (7 entity types + relations)
 ├── core/
-│   ├── engine.py             RunOrchestrator — central pipeline coordinator
-│   ├── config/               YAML loader, SiteConfig, GlobalConfig
-│   ├── scheduler/            BaseSpider ABC
-│   ├── queue/                URL queue (priority heap), dedup, checkpoint
-│   ├── fetcher/              Playwright + httpx, rate limiter, retry, circuit breaker
-│   ├── parser/               BaseParser ABC, PageTypeDetector, ParserDispatch
-│   ├── extractor/            Text cleaner, entity normalizer, field helpers (JSON-LD, meta, table)
-│   ├── dedup/                EntityDedup — per-type name+alias (doctor: name+hospital)
-│   ├── output/               JSONL writer (append), CSV writer, report generator
-│   └── logging_/             loguru setup, thread-safe MetricsCollector
+│   ├── engine.py         # RunOrchestrator — pipeline coordinator
+│   ├── config/           # YAML config loader, SiteConfig, GlobalConfig
+│   ├── scheduler/        # BaseSpider ABC, TaskScheduler
+│   ├── queue/            # Priority URL queue, dedup, checkpoint/resume
+│   ├── fetcher/          # Playwright + httpx, rate limiter, retry, circuit breaker
+│   ├── parser/           # BaseParser ABC, PageTypeDetector (8 heuristics)
+│   ├── extractor/        # Text cleaner, entity normalizer, field helpers
+│   ├── dedup/            # Within-site entity dedup
+│   ├── output/           # JSONL/CSV writers, report generation
+│   └── logging_/         # loguru setup, metrics collector
 ├── sites/
-│   ├── haodf/                Spider + disease/drug/doctor/QA parsers
-│   ├── chunyu/               Spider + disease/QA parsers
-│   ├── weiyi/                Spider + disease/drug/doctor parsers
-│   └── jiankang160/           Spider + disease/symptom/drug/check parsers
+│   ├── haodf/            # 好大夫 — spider + 4 parsers
+│   ├── chunyu/           # 春雨医生 — spider + 2 parsers
+│   ├── weiyi/            # 微医 — spider + 3 parsers
+│   └── jiankang160/      # 健康160 — spider + 4 parsers
 ├── configs/
-│   ├── sites.yaml            Per-site config (seeds, rate limits, URL patterns)
-│   └── crawl.yaml            Global defaults
-├── scripts/                   CLI entry points (run_site, run_all, retry, stats)
+│   ├── sites.yaml        # Per-site configuration
+│   └── crawl.yaml        # Global crawl defaults
+├── scripts/              # CLI entry points (run_site, run_all, retry_failed, export_stats)
 └── tests/
-    ├── core/                  Unit tests for all core modules
-    └── sites/                 Parser tests with saved HTML fixtures
+    ├── core/             # Unit tests for engine, queue, fetcher, parser, output
+    └── sites/            # Parser tests with saved HTML fixtures
 ```
 
 ## License

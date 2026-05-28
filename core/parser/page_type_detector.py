@@ -48,7 +48,7 @@ _DOM_HINTS: list[tuple[list[str], PageTypeEnum]] = [
     (["drug-", "drug_detail", "yaopin", "sms"], PageTypeEnum.DRUG_DETAIL),
     (["check-", "check_detail", "jiancha"], PageTypeEnum.CHECK_DETAIL),
     (["treatment-", "treatment_detail", "zhiliao"], PageTypeEnum.TREATMENT_DETAIL),
-    (["doctor-", "doctor_detail", "doc-", "expert-"], PageTypeEnum.DOCTOR_DETAIL),
+    (["doctor-", "doctor_detail", "expert-"], PageTypeEnum.DOCTOR_DETAIL),
     (["qa-", "qa_detail", "ask-", "question-", "consult-"], PageTypeEnum.PUBLIC_QA_DETAIL),
     (["pagination", "pager", "page-nav"], PageTypeEnum.PAGINATION),
     (["search-result", "search_page"], PageTypeEnum.SEARCH),
@@ -97,12 +97,14 @@ class PageTypeDetector:
         meta_type = self._detect_from_meta(soup)
         dom_type = self._detect_from_dom(soup)
 
-        # Priority: DOM evidence > URL pattern > headings > title > JSON-LD > meta > breadcrumb
+        # Priority: URL pattern / spider hint > headings > title > DOM > JSON-LD > meta > breadcrumb
+        # Spider hint comes from site-specific URL patterns — most reliable signal.
+        # DOM is a fallback (sidebars/footers can have misleading CSS classes).
         priority_order: list[PageTypeEnum | None] = [
-            dom_type,
             url_type or spider_hint,
             heading_type,
             title_type,
+            dom_type,
             jsonld_type,
             meta_type,
             breadcrumb_type,
@@ -116,13 +118,15 @@ class PageTypeDetector:
 
         final = chosen or PageTypeEnum.UNKNOWN
 
-        # Log if spider_hint and final conflict
+        # Trust spider_hint for known page types — DOM noise can misclassify
         if spider_hint and spider_hint not in (PageTypeEnum.UNKNOWN, PageTypeEnum.INVALID):
             if final != spider_hint and final != PageTypeEnum.UNKNOWN:
-                logger.info(
+                logger.debug(
                     f"[page_type] mismatch: spider={spider_hint.value} "
                     f"detected={final.value} url={page.url}"
                 )
+                # When spider is confident and detector disagrees, trust the spider
+                final = spider_hint
 
         return final
 

@@ -337,23 +337,15 @@ class RunOrchestrator:
                 PageTypeEnum.INDEX, PageTypeEnum.LIST, PageTypeEnum.PAGINATION,
                 PageTypeEnum.TAG, PageTypeEnum.SEARCH, PageTypeEnum.RELATED_ENTITY,
             ):
-                # URL discovery only
+                # URL discovery only — no parse
                 await self._discover_and_enqueue(page)
-            elif detected_type in getattr(PAGE_TYPE_PRIORITY, "_value2member_map_", {}):
-                # Detail page — parse
+            else:
+                # Detail page types + UNKNOWN/INVALID: try to parse
+                # dispatch() returns None for non-parseable pages (INVALID, no parser, etc.)
                 parse_result = self._parser_dispatch.dispatch(page)
                 if parse_result:
                     await self._handle_parse_result(page, parse_result)
-                else:
-                    # Check if skipped
-                    pass
-            else:
-                # UNKNOWN, INVALID, BLOCKED
-                skipped = self._parser_dispatch.get_skipped()
-                if skipped:
-                    self._skipped_urls.extend(skipped)
-                    self._metrics.record_skip()
-                # Also try to discover links
+                # Always try link discovery on every page
                 await self._discover_and_enqueue(page)
 
     async def _fetch_page(self, url: str) -> "FetchResult":
