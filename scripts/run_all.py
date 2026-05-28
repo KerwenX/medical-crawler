@@ -140,15 +140,11 @@ async def _main(args: argparse.Namespace) -> int:
             logger.info(f"--- [{site_name}] {result['status']} in {result['elapsed_seconds']:.0f}s ---")
     else:
         logger.info("Running sites in parallel")
-        tasks_map = {
-            asyncio.create_task(_run_site(name, args)): name
-            for name in sites
-        }
-        for task in asyncio.as_completed(tasks_map):
-            name = tasks_map[task]
-            result = await task
+        tasks = [asyncio.create_task(_run_site(name, args)) for name in sites]
+        for coro in asyncio.as_completed(tasks):
+            result = await coro
             results.append(result)
-            logger.info(f"--- [{name}] {result['status']} in {result['elapsed_seconds']:.0f}s ---")
+            logger.info(f"--- [{result['site']}] {result['status']} in {result['elapsed_seconds']:.0f}s ---")
 
     # Print summary
     total_elapsed = time.monotonic() - total_start
