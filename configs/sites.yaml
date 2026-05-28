@@ -28,8 +28,8 @@ sites:
       - "/comment"
       - "/pay"
       - "/order"
-    rate_limit: 0.5
-    max_concurrency: 2
+    rate_limit: 3.0
+    max_concurrency: conservative
     bfs:
       enabled: true
       max_depth: 2
@@ -41,6 +41,7 @@ sites:
       - drug
       - doctor
       - public_qa_knowledge
+      - treatment
     page_type_patterns:
       DISEASE_DETAIL:
         - "/citiao/jibing-"
@@ -50,6 +51,8 @@ sites:
         - "/doctor/"
       PUBLIC_QA_DETAIL:
         - "/bingcheng/"
+      TREATMENT_DETAIL:
+        - "/citiao/zhiliao-"
       INDEX:
         - "/citiao/list"
       LIST:
@@ -70,8 +73,8 @@ sites:
       - "/register"
       - "/user"
       - "/share"
-    rate_limit: 1.0
-    max_concurrency: 3
+    rate_limit: 5.0
+    max_concurrency: conservative
     bfs:
       enabled: true
       max_depth: 2
@@ -104,8 +107,8 @@ sites:
       - "/register"
       - "/user"
       - "/share"
-    rate_limit: 1.0
-    max_concurrency: 3
+    rate_limit: 5.0
+    max_concurrency: conservative
     bfs:
       enabled: true
       max_depth: 2
@@ -138,8 +141,8 @@ sites:
       - "/user"
       - "/share"
       - "/pay"
-    rate_limit: 1.0
-    max_concurrency: 3
+    rate_limit: 5.0
+    max_concurrency: conservative
     bfs:
       enabled: true
       max_depth: 2

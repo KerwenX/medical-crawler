@@ -72,7 +72,7 @@ The crawler extracts 7 core entity types plus inter-entity relations:
 
 | Site | Domain | Entities |
 |---|---|---|
-| **好大夫** | `haodf.com` | Disease, Drug, Doctor, Public QA |
+| **好大夫** | `haodf.com` | Disease, Drug, Doctor, Treatment, Public QA |
 | **春雨医生** | `chunyuyisheng.com` | Disease, Public QA |
 | **微医** | `wedic.guahao.com` | Disease, Drug, Doctor |
 | **健康160** | `disease.91160.com` | Disease, Symptom, Drug, Check |
@@ -109,8 +109,11 @@ python scripts/run_site.py --site haodf --max-urls 500
 # Resume interrupted run
 python scripts/run_site.py --site haodf --resume
 
-# Crawl all sites sequentially
+# Crawl all sites in parallel (default)
 python scripts/run_all.py
+
+# Crawl all sites sequentially (lighter on memory)
+python scripts/run_all.py --sequential
 
 # Re-crawl previously failed URLs
 python scripts/retry_failed.py --site haodf
@@ -174,15 +177,28 @@ haodf:
     - https://www.haodf.com/jibing/list.htm
   allowed_domains:
     - haodf.com
-  rate_limit: 2.0
-  max_concurrency: 3
+  rate_limit: 3.0          # requests per second
+  max_concurrency: conservative  # or auto, or an integer like 8
   playwright: true
   entity_types:
     - disease
     - drug
     - doctor
+    - treatment
     - public_qa_knowledge
 ```
+
+### Concurrency Modes
+
+`max_concurrency` supports three value types:
+
+| Value | Behavior | Formula | Example (12 cores, 4 GB free) |
+|---|---|---|---|
+| `conservative` | Hardware-adaptive, safe for daily use | `min(1×CPU, 3×GB)` capped at 16 | **10** |
+| `auto` | Hardware-adaptive, for dedicated crawl machines | `min(2×CPU, 5×GB)` capped at 32 | 20 |
+| `N` (integer) | Fixed concurrency | As specified | 8 |
+
+The hardware detector reads available memory at startup via OS APIs and computes the value once per crawl run.
 
 ## Testing
 
@@ -207,7 +223,7 @@ medical_crawler/
 ├── schemas/              # Pydantic v2 models (7 entity types + relations)
 ├── core/
 │   ├── engine.py         # RunOrchestrator — pipeline coordinator
-│   ├── config/           # YAML config loader, SiteConfig, GlobalConfig
+│   ├── config/           # YAML config loader, SiteConfig, GlobalConfig, hardware detector
 │   ├── scheduler/        # BaseSpider ABC, TaskScheduler
 │   ├── queue/            # Priority URL queue, dedup, checkpoint/resume
 │   ├── fetcher/          # Playwright + httpx, rate limiter, retry, circuit breaker
@@ -217,7 +233,7 @@ medical_crawler/
 │   ├── output/           # JSONL/CSV writers, report generation
 │   └── logging_/         # loguru setup, metrics collector
 ├── sites/
-│   ├── haodf/            # 好大夫 — spider + 4 parsers
+│   ├── haodf/            # 好大夫 — spider + 5 parsers
 │   ├── chunyu/           # 春雨医生 — spider + 2 parsers
 │   ├── weiyi/            # 微医 — spider + 3 parsers
 │   └── jiankang160/      # 健康160 — spider + 4 parsers

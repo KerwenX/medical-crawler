@@ -208,6 +208,10 @@ class RunOrchestrator:
         logger.info(f"[orchestrator] starting crawl — site={self.site_config.name}")
 
         semaphore = asyncio.Semaphore(self.site_config.max_concurrency)
+        logger.info(
+            f"[orchestrator] concurrency={self.site_config.max_concurrency} "
+            f"rate_limit={self.site_config.rate_limit} req/s"
+        )
         tasks = set()
 
         last_checkpoint = time.time()

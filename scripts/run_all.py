@@ -1,9 +1,10 @@
-"""Run all configured sites sequentially.
+"""Run all configured sites in parallel by default.
 
 Usage:
     python scripts/run_all.py
     python scripts/run_all.py --sites haodf,chunyu
     python scripts/run_all.py --max-urls 50 --dry-run
+    python scripts/run_all.py --sequential   # run sites one by one
 """
 
 from __future__ import annotations
@@ -59,6 +60,11 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--resume",
         action="store_true",
         help="Resume each site from its last checkpoint",
+    )
+    parser.add_argument(
+        "--sequential",
+        action="store_true",
+        help="Run sites sequentially instead of in parallel",
     )
     return parser.parse_args(argv)
 
@@ -126,11 +132,23 @@ async def _main(args: argparse.Namespace) -> int:
     results = []
     total_start = time.monotonic()
 
-    for site_name in sites:
-        logger.info(f"--- [{site_name}] starting ---")
-        result = await _run_site(site_name, args)
-        results.append(result)
-        logger.info(f"--- [{site_name}] {result['status']} in {result['elapsed_seconds']:.0f}s ---")
+    if args.sequential:
+        for site_name in sites:
+            logger.info(f"--- [{site_name}] starting ---")
+            result = await _run_site(site_name, args)
+            results.append(result)
+            logger.info(f"--- [{site_name}] {result['status']} in {result['elapsed_seconds']:.0f}s ---")
+    else:
+        logger.info("Running sites in parallel")
+        tasks_map = {
+            asyncio.create_task(_run_site(name, args)): name
+            for name in sites
+        }
+        for task in asyncio.as_completed(tasks_map):
+            name = tasks_map[task]
+            result = await task
+            results.append(result)
+            logger.info(f"--- [{name}] {result['status']} in {result['elapsed_seconds']:.0f}s ---")
 
     # Print summary
     total_elapsed = time.monotonic() - total_start

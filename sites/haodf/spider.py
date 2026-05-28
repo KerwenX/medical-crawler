@@ -28,6 +28,7 @@ from sites.haodf.parsers.disease_parser import HaodfDiseaseParser
 from sites.haodf.parsers.drug_parser import HaodfDrugParser
 from sites.haodf.parsers.doctor_parser import HaodfDoctorParser
 from sites.haodf.parsers.qa_parser import HaodfQaParser
+from sites.haodf.parsers.treatment_parser import HaodfTreatmentParser
 
 # ── URL pattern helpers ──────────────────────────────────────────────────────
 
@@ -56,6 +57,7 @@ class HaodfSpider(BaseSpider):
         self._drug_parser = HaodfDrugParser()
         self._doctor_parser = HaodfDoctorParser()
         self._qa_parser = HaodfQaParser()
+        self._treatment_parser = HaodfTreatmentParser()
 
     # ── discover_seeds ─────────────────────────────────────────────────────
 
@@ -160,6 +162,7 @@ class HaodfSpider(BaseSpider):
             PageTypeEnum.DRUG_DETAIL: self._drug_parser,
             PageTypeEnum.DOCTOR_DETAIL: self._doctor_parser,
             PageTypeEnum.PUBLIC_QA_DETAIL: self._qa_parser,
+            PageTypeEnum.TREATMENT_DETAIL: self._treatment_parser,
         }
 
     # ── internal helpers ───────────────────────────────────────────────────
